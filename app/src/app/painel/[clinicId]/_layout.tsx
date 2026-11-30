@@ -1,7 +1,7 @@
 import { router, Slot, useLocalSearchParams, usePathname } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Loading, Muted, Notice, Screen, Text, Title } from '@/components/ui';
@@ -11,6 +11,7 @@ import { BillingBanner } from '@/features/platform/BillingBanner';
 import { cap, vocab } from '@/features/records/vocab';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 // ============================================================================
 // MOLDURA DO PAINEL DE UMA CLÍNICA — /painel/<id>/...
@@ -113,6 +114,7 @@ function PanelHeader({
 }) {
   const c = usePalette();
   const pathname = usePathname();
+  const { width } = useWindowDimensions();
   const base = `/painel/${clinic.id}`;
   const tabs = [
     { href: base, label: 'Agenda' },
@@ -145,6 +147,7 @@ function PanelHeader({
               <Text style={[styles.link, { color: c.primary }]}>Gerenciar (admin)</Text>
             </Pressable>
           ) : null}
+          <ThemeToggle />
           <Pressable accessibilityRole="link" onPress={() => router.push('/painel/ajuda')} hitSlop={8}>
             <Text style={[styles.link, { color: c.textMuted }]}>Ajuda</Text>
           </Pressable>
@@ -155,7 +158,10 @@ function PanelHeader({
             <Text style={[styles.link, { color: c.textMuted }]}>Sair</Text>
           </Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+        {/* Menu de abas. No computador/tablet as abas QUEBRAM LINHA quando não cabem —
+            antes ficavam escondidas à direita (com 10 abas, "Clínica e aparência" sumia
+            e a gerente não conseguia abrir). No celular a linha rola para o lado. */}
+        <TabsRow wide={width >= 700}>
           {tabs.map((t) => {
             // Também fica marcada nas telas "dentro" da aba (ex.: /pacientes/<id>).
             const active = pathname === t.href || (t.href !== base && pathname.startsWith(`${t.href}/`));
@@ -170,9 +176,18 @@ function PanelHeader({
               </Pressable>
             );
           })}
-        </ScrollView>
+        </TabsRow>
       </View>
     </SafeAreaView>
+  );
+}
+
+function TabsRow({ wide, children }: { wide: boolean; children: React.ReactNode }) {
+  if (wide) return <View style={[styles.tabs, styles.tabsWrap]}>{children}</View>;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tabs}>
+      {children}
+    </ScrollView>
   );
 }
 
@@ -190,6 +205,7 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontSize: 17, fontWeight: '700' },
   link: { fontSize: 14, fontWeight: '600' },
   tabs: { gap: Space.xs, paddingBottom: Space.sm },
+  tabsWrap: { flexDirection: 'row', flexWrap: 'wrap' },
   tab: { paddingHorizontal: Space.md, paddingVertical: Space.sm, borderRadius: Radius.md },
   tabText: { fontSize: 15, fontWeight: '600' },
 });

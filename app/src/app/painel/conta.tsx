@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { PasswordForm } from '@/components/PasswordForm';
-import { Button, Card, Muted, Notice, Screen, SectionLabel, Text, Title } from '@/components/ui';
+import { Button, Card, Muted, Notice, OptionCard, Screen, SectionLabel, Text, Title } from '@/components/ui';
 import { usePalette } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
+import { useThemeMode, type ThemeMode } from '@/lib/theme-mode';
 
 /** Minha conta: e-mail do login e troca de senha. */
 export default function AccountScreen() {
@@ -23,6 +24,8 @@ export default function AccountScreen() {
       </Pressable>
       <Title>Minha conta</Title>
 
+      <AppearanceCard />
+
       <Card>
         <SectionLabel>Login</SectionLabel>
         <Text selectable style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>
@@ -37,5 +40,24 @@ export default function AccountScreen() {
         <PasswordForm submitLabel="Trocar senha" onDone={() => setSaved(true)} />
       </Card>
     </Screen>
+  );
+}
+
+/** Modo noturno: vale só para este aparelho (fica guardado nele). */
+function AppearanceCard() {
+  const { mode, setMode } = useThemeMode();
+  const options: { value: ThemeMode; title: string; subtitle: string }[] = [
+    { value: 'auto', title: 'Automático', subtitle: 'Igual ao celular ou computador' },
+    { value: 'light', title: 'Claro', subtitle: 'Fundo branco' },
+    { value: 'dark', title: 'Noturno', subtitle: 'Fundo escuro, descansa a vista à noite' },
+  ];
+  return (
+    <Card>
+      <SectionLabel>Aparência</SectionLabel>
+      {options.map((o) => (
+        <OptionCard key={o.value} title={o.title} subtitle={o.subtitle} selected={mode === o.value} onPress={() => setMode(o.value)} />
+      ))}
+      <Muted style={{ fontSize: 13 }}>A escolha vale para este aparelho.</Muted>
+    </Card>
   );
 }

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Badge, Button, Card, Checkbox, Chip, Field, Loading, Muted, Notice, Screen, SectionLabel, Text, Title } from '@/components/ui';
-import { Radius, Space, usePalette } from '@/constants/theme';
+import { Radius, readableOn, Space, usePalette } from '@/constants/theme';
 import {
   ago,
   brDate,
@@ -703,7 +703,7 @@ function DangerCard({ clinic }: { clinic: OverviewClinic }) {
               styles.dangerBtn,
               { backgroundColor: c.danger, borderColor: c.danger, opacity: typed.trim() === clinic.slug && !busy ? 1 : 0.4 },
             ]}>
-            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{busy ? 'Excluindo…' : 'Excluir definitivamente'}</Text>
+            <Text style={{ color: readableOn(c.danger), fontWeight: '700' }}>{busy ? 'Excluindo…' : 'Excluir definitivamente'}</Text>
           </Pressable>
           <Button label="Desistir" variant="secondary" onPress={() => setOpen(false)} />
         </>

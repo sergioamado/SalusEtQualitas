@@ -44,6 +44,20 @@ const dark: typeof light = {
 export type Palette = typeof light;
 
 // ---------------------------------------------------------------------
+// Modo claro/escuro escolhido pela pessoa (lib/theme-mode.tsx guarda a escolha).
+// null = "automático": segue o celular/computador.
+// ---------------------------------------------------------------------
+export type Scheme = 'light' | 'dark';
+export const SchemeContext = createContext<Scheme | null>(null);
+
+/** Tema em uso agora: a escolha da pessoa ou, no automático, o do aparelho. */
+export function useScheme(): Scheme {
+  const system = useColorScheme();
+  const chosen = useContext(SchemeContext);
+  return chosen ?? (system === 'dark' ? 'dark' : 'light');
+}
+
+// ---------------------------------------------------------------------
 // Identidade visual da clínica (cores e fonte), aplicada via contexto.
 // ---------------------------------------------------------------------
 export type BrandFonts = { regular: string; bold: string };
@@ -84,16 +98,18 @@ export const readableOn = (hex: string) => (luminance(hex) > 0.4 ? '#111111' : '
 export const isHexColor = (value: string) => /^#[0-9A-Fa-f]{6}$/.test(value);
 
 export function usePalette(): Palette {
-  const isDark = useColorScheme() === 'dark';
+  const isDark = useScheme() === 'dark';
   const base = isDark ? dark : light;
   const brand = useContext(BrandContext);
   if (!brand.primary && !brand.secondary) return base;
 
   const out = { ...base };
   if (brand.primary && isHexColor(brand.primary)) {
-    // No modo escuro, cores muito escuras são clareadas para continuar legíveis.
+    // No modo escuro, cores muito escuras (ex.: quase preto) somem no fundo escuro.
+    // Clareamos 70%: a cor continua "da marca", e o texto passa a ser escuro,
+    // com contraste ~10:1 (com 45% ficava um cinza médio com contraste ~3:1).
     const primary =
-      isDark && luminance(brand.primary) < 0.12 ? mix(brand.primary, '#FFFFFF', 0.45) : brand.primary;
+      isDark && luminance(brand.primary) < 0.12 ? mix(brand.primary, '#FFFFFF', 0.7) : brand.primary;
     out.primary = primary;
     out.primaryText = readableOn(primary);
     out.primarySoft = mix(base.surface, primary, isDark ? 0.25 : 0.12);

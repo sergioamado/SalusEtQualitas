@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui';
 import { MaxPanelWidth, Radius, Space, usePalette } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 const TABS = [
   { href: '/painel/admin', label: 'Clínicas e uso' },
@@ -29,6 +30,7 @@ export default function AdminLayout() {
             <Text numberOfLines={1} style={[styles.title, { color: c.text }]}>
               Gerente do sistema
             </Text>
+            <ThemeToggle />
             <Pressable accessibilityRole="link" onPress={() => router.push('/painel/conta')} hitSlop={8}>
               <Text style={[styles.link, { color: c.textMuted }]}>Minha conta</Text>
             </Pressable>
@@ -36,7 +38,7 @@ export default function AdminLayout() {
               <Text style={[styles.link, { color: c.textMuted }]}>Sair</Text>
             </Pressable>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
+          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tabs}>
             {TABS.map((t) => {
               const active = t.href === '/painel/admin' ? pathname === t.href || pathname.startsWith('/painel/admin/clinica') : pathname === t.href;
               return (

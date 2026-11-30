@@ -20,6 +20,7 @@ import { formatDuration, formatPrice, maskPhone } from '@/lib/format';
 
 import type { GalleryPhoto, PublicClinic, PublicProcedure, PublicProfessional } from './api';
 import { initials, instagramUrl, mapsUrl, telUrl, whatsappUrl } from './links';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 const MAX_WIDTH = 1120;
 const WIDE = 900;
@@ -235,9 +236,13 @@ function Hero({
                 <Text style={[styles.navLink, { color: ink }]}>{n.label}</Text>
               </Pressable>
             ))}
+            <ThemeToggle color={ink} />
             <PrimaryButton label="Agendar" onPress={onBook} compact />
           </View>
-        ) : null}
+        ) : (
+          // No celular os links somem, mas o botão de tema continua.
+          <ThemeToggle color={ink} />
+        )}
       </View>
 
       {/* Chamada principal */}

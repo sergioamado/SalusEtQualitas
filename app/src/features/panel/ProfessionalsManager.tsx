@@ -535,6 +535,7 @@ function ProfessionalForm({
 type Room = { id: string; name: string; active: boolean };
 
 function RoomsManager({ clinicId }: { clinicId: string }) {
+  const c = usePalette();
   const [version, setVersion] = useState(0);
   const key = `${clinicId}|${version}`;
   const [response, setResponse] = useState<{ key: string; rooms?: Room[]; error?: string }>();
@@ -598,7 +599,7 @@ function RoomsManager({ clinicId }: { clinicId: string }) {
             <ToggleRow label={r.name} description={r.active ? 'Ativa' : 'Inativa'} value={r.active} onChange={(v) => setActive(r, v)} />
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={`Excluir ${r.name}`} onPress={() => remove(r)} hitSlop={8}>
-            <Text style={styles.removeRoom}>Excluir</Text>
+            <Text style={[styles.removeRoom, { color: c.danger }]}>Excluir</Text>
           </Pressable>
         </View>
       ))}
@@ -624,5 +625,5 @@ const styles = StyleSheet.create({
   formTitle: { fontSize: 20, fontWeight: '700' },
   deleteLink: { alignSelf: 'center', padding: Space.sm },
   roomRow: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
-  removeRoom: { color: '#B42318', fontWeight: '600' },
+  removeRoom: { fontWeight: '600' },
 });

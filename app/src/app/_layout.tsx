@@ -10,11 +10,12 @@
 // da mesma pasta (ótimo para "toda a pasta /painel exige login").
 // O mesmo código vira site, app Android e app iPhone.
 // ============================================================================
-import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { AuthProvider } from '@/lib/auth';
+import { AuthProvider } from "@/lib/auth";
+import { ThemeModeProvider, useThemeMode } from "@/lib/theme-mode";
 
 export default function RootLayout() {
   return (
@@ -22,13 +23,22 @@ export default function RootLayout() {
     // e da barra de gestos), para nada ficar escondido atrás delas.
     <SafeAreaProvider>
       {/* AuthProvider: disponibiliza o login para todas as telas (veja lib/auth.tsx). */}
-      <AuthProvider>
-        <StatusBar style="auto" />
-        {/* Stack = navegação em "pilha": cada tela nova fica por cima da anterior
+      {/* ThemeModeProvider: modo claro/escuro escolhido pela pessoa (lib/theme-mode.tsx). */}
+      <ThemeModeProvider>
+        <AuthProvider>
+          <ThemedStatusBar />
+          {/* Stack = navegação em "pilha": cada tela nova fica por cima da anterior
             (o botão voltar tira a de cima). headerShown:false porque cada tela
             desenha o próprio cabeçalho. */}
-        <Stack screenOptions={{ headerShown: false }} />
-      </AuthProvider>
+          <Stack screenOptions={{ headerShown: false }} />
+        </AuthProvider>
+      </ThemeModeProvider>
     </SafeAreaProvider>
   );
+}
+
+/** Relógio e bateria do celular: claros no modo escuro, escuros no modo claro. */
+function ThemedStatusBar() {
+  const { scheme } = useThemeMode();
+  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
 }

@@ -1,11 +1,12 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { Button, Card, Field, Loading, Muted, Notice, Screen, SectionLabel, Text, Title } from '@/components/ui';
 import { usePalette } from '@/constants/theme';
 import { hasSupportContact, SupportContacts, useSupport } from '@/features/platform/SupportCard';
 import { useAuth } from '@/lib/auth';
+import { ThemeToggle } from '@/components/ThemeToggle';
 
 export default function SignInScreen() {
   const c = usePalette();
@@ -39,6 +40,9 @@ export default function SignInScreen() {
 
   return (
     <Screen footer={<Button label="Entrar" loading={submitting} onPress={submit} />}>
+      <View style={{ alignItems: 'flex-end' }}>
+        <ThemeToggle />
+      </View>
       <Title>Entrar</Title>
       <Muted>Use o login criado pelo gerente do sistema ou da sua clínica.</Muted>
       <Field

@@ -13,6 +13,7 @@
 // ============================================================================
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 import { supabase } from './supabase';
 
@@ -20,7 +21,7 @@ const BUCKET = 'clinic-assets';
 /** Limite DEPOIS de comprimir (o bucket também recusa acima de 5 MB). */
 const MAX_BYTES = 5 * 1024 * 1024;
 
-export type ImageKind = 'logo' | 'cover' | 'service' | 'gallery' | 'professional';
+export type ImageKind = 'logo' | 'cover' | 'service' | 'gallery' | 'professional' | 'record' | 'recordThumb';
 
 /**
  * Largura máxima (px) de cada uso. Pense no maior lugar onde a imagem aparece,
@@ -33,6 +34,9 @@ const SIZES: Record<ImageKind, { width: number; aspect: [number, number] }> = {
   service: { width: 1200, aspect: [16, 9] },
   gallery: { width: 1400, aspect: [4, 3] },
   cover: { width: 1600, aspect: [16, 9] },
+  // Prontuário: foto inteira (sem recorte) para comparar detalhes, e a miniatura da galeria.
+  record: { width: 1600, aspect: [3, 4] },
+  recordThumb: { width: 400, aspect: [3, 4] },
 };
 
 /**
@@ -73,7 +77,10 @@ async function prepareImage(asset: ImagePicker.ImagePickerAsset, kind: ImageKind
   if (asset.width > SIZES[kind].width) context.resize({ width: SIZES[kind].width });
   try {
     const image = await context.renderAsync();
-    const saved = await image.saveAsync({ format: png ? SaveFormat.PNG : SaveFormat.JPEG, compress: png ? 1 : 0.8 });
+    const saved = await image.saveAsync({
+      format: png ? SaveFormat.PNG : SaveFormat.JPEG,
+      compress: png ? 1 : kind === 'recordThumb' ? 0.7 : 0.8,
+    });
     const body = await (await fetch(saved.uri)).arrayBuffer();
     return { body, contentType: png ? 'image/png' : 'image/jpeg', ext: png ? 'png' : 'jpg' };
   } catch {
@@ -90,4 +97,65 @@ export async function removeUploadedImage(publicUrl: string | null) {
   const index = publicUrl.indexOf(marker);
   if (index === -1) return;
   await supabase.storage.from(BUCKET).remove([publicUrl.slice(index + marker.length)]);
+}
+
+// ---------------------------------------------------------------------------
+// FOTOS DO PRONTUÁRIO (acompanhamento fotográfico) — bucket PRIVADO
+// ---------------------------------------------------------------------------
+// Diferente das imagens da clínica: não há link público. O arquivo vai para
+// clinic-records/<clínica>/<paciente>/foto-…jpg e só abre com um link
+// temporário (veja records/api.ts → photoUrls). Para cada foto enviamos também
+// uma miniatura (~30 KB), usada na galeria.
+
+const RECORDS_BUCKET = 'clinic-records';
+
+export type RecordPhotoUpload = { path: string; thumbPath: string };
+
+/**
+ * Tira a foto com a câmera ("camera") ou escolhe da galeria ("library", várias
+ * de uma vez), comprime e envia. Devolve os caminhos enviados ([] se desistir).
+ * No site pelo celular, "camera" abre a câmera do aparelho direto.
+ */
+export async function captureRecordPhotos(
+  clinicId: string,
+  contactId: string,
+  source: 'camera' | 'library',
+): Promise<RecordPhotoUpload[]> {
+  let result: ImagePicker.ImagePickerResult;
+  if (source === 'camera') {
+    if (Platform.OS !== 'web') {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) throw new Error('Libere o acesso à câmera nas configurações do celular para tirar fotos.');
+    }
+    result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 });
+  } else {
+    result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: 10,
+      quality: 1,
+    });
+  }
+  if (result.canceled || !result.assets?.length) return [];
+
+  const uploads: RecordPhotoUpload[] = [];
+  for (const asset of result.assets) {
+    const [full, thumb] = [await prepareImage(asset, 'record'), await prepareImage(asset, 'recordThumb')];
+    if (full.body.byteLength > MAX_BYTES) throw new Error('A foto ficou grande demais mesmo depois de reduzida.');
+    const name = `foto-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const path = `${clinicId}/${contactId}/${name}.jpg`;
+    const thumbPath = `${clinicId}/${contactId}/${name}-mini.jpg`;
+    const bucket = supabase.storage.from(RECORDS_BUCKET);
+    const a = await bucket.upload(path, full.body, { contentType: 'image/jpeg', upsert: false });
+    const b = a.error ? a : await bucket.upload(thumbPath, thumb.body, { contentType: 'image/jpeg', upsert: false });
+    if (a.error || b.error) {
+      throw new Error(
+        /row-level security|unauthorized|403/i.test((a.error ?? b.error)!.message)
+          ? 'Sem permissão para guardar fotos deste paciente.'
+          : 'Não foi possível enviar a foto. Verifique a internet e tente novamente.',
+      );
+    }
+    uploads.push({ path, thumbPath });
+  }
+  return uploads;
 }

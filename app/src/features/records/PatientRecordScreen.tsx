@@ -29,6 +29,7 @@ import {
   type RecordEntry,
 } from './api';
 import { AnswersView } from './AnswersView';
+import { PatientPhotos } from './PatientPhotos';
 import { EntryEditor, type EditorState } from './EntryEditor';
 import { SendIntakeLink } from './SendIntakeLink';
 import type { RecordTemplate, TemplateKind } from './types';
@@ -48,6 +49,8 @@ export function PatientRecordScreen({ contactId, appointmentId }: { contactId: s
   const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   // Veio da agenda (?atendimento=…): mostra o convite para registrar aquele atendimento.
   const [fromAgenda, setFromAgenda] = useState(appointmentId);
+  // Duas abas: registros escritos e acompanhamento fotográfico.
+  const [tab, setTab] = useState<'registros' | 'fotos'>('registros');
 
   useEffect(() => {
     let active = true;
@@ -157,6 +160,34 @@ export function PatientRecordScreen({ contactId, appointmentId }: { contactId: s
 
       {record.can_write ? <SendIntakeLink contactId={ct.id} fullName={ct.full_name} phone={ct.phone} /> : null}
 
+      {/* Abas: registros escritos | fotos */}
+      <View style={[styles.tabs, { borderColor: c.border }]}>
+        {TABS.map(([k, label]) => (
+          <Pressable
+            key={k}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === k }}
+            onPress={() => setTab(k)}
+            style={[styles.tab, tab === k && { backgroundColor: c.primarySoft }]}>
+            <Text style={{ color: tab === k ? c.primary : c.textMuted, fontWeight: '700' }}>
+              {k === 'registros' ? `📋 ${cap(words.record)}` : label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === 'fotos' ? (
+        <PatientPhotos
+          contactId={ct.id}
+          clinicId={clinic.id}
+          vocabulary={clinic.record_vocabulary}
+          appointments={record.appointments}
+          appointmentId={fromAgenda}
+          timeZone={clinic.timezone}
+          words={words}
+        />
+      ) : (
+        <RecordsTab>
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
       {!record.can_write ? (
         <Notice tone="warning">O módulo Pacientes está desativado: dá para consultar, mas não registrar nada novo.</Notice>
@@ -246,11 +277,23 @@ export function PatientRecordScreen({ contactId, appointmentId }: { contactId: s
           {a.status === 'cancelado' ? <Badge label="Cancelado" /> : null}
         </View>
       ))}
+        </RecordsTab>
+      )}
 
       {/* Auditoria (só o dono) */}
       {record.access_log ? <AccessLog log={record.access_log} timeZone={clinic.timezone} /> : null}
     </View>
   );
+}
+
+const TABS = [
+  ['registros', ''],
+  ['fotos', '📷 Fotos'],
+] as const;
+
+/** Conteúdo da aba de registros (só agrupa, sem estilo próprio). */
+function RecordsTab({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
 }
 
 function ConsentBox({
@@ -472,4 +515,6 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   apptRow: { flexDirection: 'row', alignItems: 'center', gap: Space.sm, paddingVertical: Space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   addendum: { borderLeftWidth: 3, padding: Space.sm, gap: 2, borderRadius: 6 },
+  tabs: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, padding: 3, gap: 3 },
+  tab: { flex: 1, minHeight: 42, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
 });

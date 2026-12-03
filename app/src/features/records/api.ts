@@ -92,6 +92,11 @@ const ERRORS: Record<string, string> = {
   INTAKE_USED: 'Esta ficha já foi preenchida e enviada. Obrigado!',
   INTAKE_EXPIRED: 'Este link venceu. Peça um novo link à clínica.',
   CONSENT_REQUIRED: 'Para enviar, marque a autorização de uso dos seus dados de saúde.',
+  // Fotos
+  PHOTO_CONSENT_REQUIRED: 'Registre primeiro a autorização do registro fotográfico.',
+  INVALID_PHOTO: 'A foto não chegou inteira. Tente enviar de novo.',
+  PHOTO_DELETE_FORBIDDEN: 'Só quem tirou a foto pode apagar, e no mesmo dia. Depois disso, só o dono da clínica.',
+  TOO_MANY_LABELS: 'Use no máximo 80 etiquetas.',
 };
 
 export class RecordError extends Error {
@@ -246,4 +251,94 @@ export const ACTION_LABEL: Record<string, string> = {
   adendo: 'adicionou um adendo',
   excluir_rascunho: 'excluiu um rascunho',
   link: 'gerou um link de preenchimento',
+  ver_fotos: 'abriu as fotos',
+  foto: 'adicionou uma foto',
+  excluir_foto: 'apagou uma foto',
+  autorizar_fotos: 'registrou a autorização de fotos',
 };
+
+// ---------------------------------------------------------------------
+// Acompanhamento fotográfico
+// ---------------------------------------------------------------------
+
+export type RecordPhoto = {
+  id: string;
+  path: string;
+  thumb_path: string | null;
+  label: string | null;
+  note: string | null;
+  appointment_id: string | null;
+  author_name: string | null;
+  created_at: string;
+  /** Dono: sempre. Quem tirou: só no mesmo dia. */
+  can_delete: boolean;
+};
+
+export type PhotoData = {
+  consent_at: string | null;
+  consent_by: string | null;
+  /** Lista da clínica (null = usar a lista pronta da área). */
+  labels: string[] | null;
+  is_owner: boolean;
+  can_write: boolean;
+  photos: RecordPhoto[];
+};
+
+export async function fetchPhotos(contactId: string): Promise<PhotoData> {
+  const { data, error } = await supabase.rpc('record_photos_list', { p_contact_id: contactId });
+  if (error) throw toError(error);
+  return data as PhotoData;
+}
+
+/** Registra no prontuário uma foto já enviada (captureRecordPhotos, em lib/upload). */
+export async function addPhoto(input: {
+  contactId: string;
+  path: string;
+  thumbPath: string | null;
+  label: string | null;
+  note: string | null;
+  appointmentId: string | null;
+}): Promise<void> {
+  const { error } = await supabase.rpc('add_record_photo', {
+    p_contact_id: input.contactId,
+    p_path: input.path,
+    p_label: input.label,
+    p_note: input.note,
+    p_appointment_id: input.appointmentId,
+    p_thumb_path: input.thumbPath,
+  });
+  if (error) throw toError(error);
+}
+
+/** Apaga a foto (o banco confere a regra) e depois remove os arquivos do Storage. */
+export async function deletePhoto(id: string): Promise<void> {
+  const { data, error } = await supabase.rpc('delete_record_photo', { p_id: id });
+  if (error) throw toError(error);
+  const paths = (data ?? []) as string[];
+  if (paths.length) await supabase.storage.from('clinic-records').remove(paths);
+}
+
+export async function registerPhotoConsent(contactId: string): Promise<void> {
+  const { error } = await supabase.rpc('set_photo_consent', { p_contact_id: contactId });
+  if (error) throw toError(error);
+}
+
+/** Só o dono da clínica. Lista vazia = volta à lista pronta. */
+export async function savePhotoLabels(clinicId: string, labels: string[]): Promise<void> {
+  const { error } = await supabase.rpc('set_photo_labels', { p_clinic_id: clinicId, p_labels: labels });
+  if (error) throw toError(error);
+}
+
+/**
+ * Links temporários (1 hora) para mostrar as fotos — o bucket é privado.
+ * Devolve um mapa caminho → endereço.
+ */
+export async function photoUrls(paths: string[]): Promise<Record<string, string>> {
+  const unique = [...new Set(paths.filter(Boolean))];
+  if (!unique.length) return {};
+  const { data, error } = await supabase.storage.from('clinic-records').createSignedUrls(unique, 3600);
+  if (error) throw toError(error);
+  const out: Record<string, string> = {};
+  for (const item of data ?? []) if (item.path && item.signedUrl) out[item.path] = item.signedUrl;
+  return out;
+}

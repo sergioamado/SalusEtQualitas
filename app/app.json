@@ -38,8 +38,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Permite escolher a logomarca e a foto de fundo da clínica.",
-          "cameraPermission": false,
+          "photosPermission": "Permite escolher fotos da clínica, dos serviços e do acompanhamento dos pacientes.",
+          "cameraPermission": "Permite fotografar o acompanhamento do paciente (com a autorização dele).",
           "microphonePermission": false
         }
       ]

@@ -25,8 +25,10 @@ import { MaxContentWidth, MaxPanelWidth, Radius, Space, useBrandFonts, usePalett
  */
 export function Text({ style, ...props }: TextProps) {
   const fonts = useBrandFonts();
-  if (!fonts) return <RNText style={style} {...props} />;
-  const flat = (StyleSheet.flatten(style) ?? {}) as TextStyle;
+  // Cor padrão do tema (claro/escuro): sem isso, texto sem cor ficava preto no modo noturno.
+  const c = usePalette();
+  if (!fonts) return <RNText style={[{ color: c.text }, style]} {...props} />;
+  const flat = (StyleSheet.flatten([{ color: c.text }, style]) ?? {}) as TextStyle;
   const w = flat.fontWeight;
   const bold = w === 'bold' || (w != null && Number(w) >= 600);
   return <RNText {...props} style={[flat, { fontFamily: bold ? fonts.bold : fonts.regular, fontWeight: 'normal' }]} />;
@@ -36,12 +38,15 @@ export function Text({ style, ...props }: TextProps) {
 export function Screen({
   children,
   footer,
+  header,
   wide,
   top,
   safeTop = true,
 }: {
   children: ReactNode;
   footer?: ReactNode;
+  /** Barra fixa no topo (não rola junto): busca, filtros, botões principais. */
+  header?: ReactNode;
   /** Painel interno: conteúdo mais largo no computador. */
   wide?: boolean;
   /** Conteúdo de largura total acima da coluna (ex.: capa). */
@@ -54,6 +59,11 @@ export function Screen({
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: c.background }]} edges={safeTop ? ['top', 'bottom'] : ['bottom']}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {header ? (
+          <View style={[styles.header, { backgroundColor: c.background, borderBottomColor: c.border }]}>
+            <View style={[column, styles.headerColumn]}>{header}</View>
+          </View>
+        ) : null}
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
@@ -367,6 +377,8 @@ const styles = StyleSheet.create({
     paddingTop: Space.lg,
   },
   footer: { paddingVertical: Space.md, borderTopWidth: StyleSheet.hairlineWidth },
+  header: { borderBottomWidth: StyleSheet.hairlineWidth },
+  headerColumn: { paddingTop: Space.md, paddingBottom: Space.md, gap: Space.sm },
   title: { fontSize: 24, fontWeight: '700', lineHeight: 30 },
   muted: { fontSize: 15, lineHeight: 21 },
   sectionLabel: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: Space.sm },

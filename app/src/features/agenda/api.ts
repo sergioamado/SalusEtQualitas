@@ -290,3 +290,54 @@ export async function searchContacts(clinicId: string, term: string): Promise<Co
     .limit(8);
   return (data ?? []) as ContactHit[];
 }
+
+// ---------------------------------------------------------------------
+// Horários livres para a equipe (calendário do "Novo agendamento")
+// O cálculo é do banco (staff_available_slots / staff_available_days, migration
+// 20261204000000): mesma conferência feita ao salvar, então um horário livre
+// salva direto, sem "encaixar mesmo assim".
+// ---------------------------------------------------------------------
+
+export type FreeSlot = { starts_at: string; professional_id: string; professional_name: string };
+
+type SlotQuery = {
+  clinicId: string;
+  procedureId: string;
+  modality: Modality;
+  professionalId: string | null;
+  durationMin: number;
+  /** Remarcando: o próprio agendamento não conta como ocupado. */
+  excludeId?: string | null;
+};
+
+export async function fetchFreeSlots(q: SlotQuery & { date: string }): Promise<FreeSlot[]> {
+  const { data, error } = await supabase.rpc('staff_available_slots', {
+    p_clinic_id: q.clinicId,
+    p_procedure_id: q.procedureId,
+    p_modality: q.modality,
+    p_date: q.date,
+    p_professional_id: q.professionalId,
+    p_duration_min: q.durationMin,
+    p_exclude_id: q.excludeId ?? null,
+  });
+  if (error) throw new Error('Não foi possível buscar os horários livres.');
+  return ((data ?? []) as FreeSlot[]).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+}
+
+/** Vagas por dia (YYYY-MM-DD → quantidade) entre `from` e `to` (até 42 dias). */
+export async function fetchFreeDays(q: SlotQuery & { from: string; to: string }): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('staff_available_days', {
+    p_clinic_id: q.clinicId,
+    p_procedure_id: q.procedureId,
+    p_modality: q.modality,
+    p_from: q.from,
+    p_to: q.to,
+    p_professional_id: q.professionalId,
+    p_duration_min: q.durationMin,
+    p_exclude_id: q.excludeId ?? null,
+  });
+  if (error) throw new Error('Não foi possível buscar os dias com vaga.');
+  const out: Record<string, number> = {};
+  for (const row of (data ?? []) as { day: string; free: number }[]) out[row.day] = row.free;
+  return out;
+}

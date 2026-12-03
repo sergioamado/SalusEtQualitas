@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Sheet } from '@/components/Sheet';
-import { Button, Chip, Field, Muted, Notice, SectionLabel } from '@/components/ui';
+import { Button, Chip, Field, Muted, Notice, SectionLabel, ToggleRow } from '@/components/ui';
 import { Space } from '@/constants/theme';
-import { brToDateKey, dateKeyToBr, formatDuration, isValidTime, maskCep, maskDate, maskTime, onlyDigits } from '@/lib/format';
+import { formatDuration, formatTime, isValidTime, maskCep, maskTime, onlyDigits } from '@/lib/format';
 import { fromLocal, hhmmToMinutes, minutesToHHMM, toLocal } from '@/lib/tz';
 import { lookupCep } from '@/lib/viacep';
 
@@ -21,6 +21,7 @@ import {
   type Status,
 } from './api';
 import { PatientPicker, type PatientValue } from './PatientPicker';
+import { SlotPicker } from './SlotPicker';
 
 export type FormInitial = {
   appointment?: AgendaAppointment;
@@ -78,9 +79,14 @@ export function AppointmentForm({
   const [modality, setModality] = useState<Modality>(
     a?.modality ?? (procedure && !procedure.allows_clinic && procedure.allows_home_care ? 'residencial' : 'clinica'),
   );
-  const [date, setDate] = useState(dateKeyToBr(startLocal?.date ?? initial.date ?? toLocal(new Date(), timeZone).date));
+  // Data no formato YYYY-MM-DD (escolhida no calendário, sem digitar).
+  const [date, setDate] = useState(startLocal?.date ?? initial.date ?? toLocal(new Date(), timeZone).date);
+  // "Outro horário": digitar a hora à mão (encaixe fora dos horários livres ou atendimento antigo).
+  const [manualTime, setManualTime] = useState(false);
+  // Começa vazio no agendamento novo: a equipe escolhe um horário livre.
+  // (Vindo de um toque na agenda ou editando, já começa com aquele horário.)
   const [time, setTime] = useState(
-    minutesToHHMM(startLocal?.minutes ?? (Number.isFinite(initial.minutes) ? initial.minutes! : 9 * 60)),
+    startLocal ? minutesToHHMM(startLocal.minutes) : Number.isFinite(initial.minutes) ? minutesToHHMM(initial.minutes!) : '',
   );
   const initialDuration = a
     ? Math.round((new Date(a.ends_at).getTime() - new Date(a.starts_at).getTime()) / 60000)
@@ -131,7 +137,7 @@ export function AppointmentForm({
     if (r.ok) setAddress((s) => ({ ...s, ...r.address }));
   };
 
-  const dateKey = brToDateKey(date);
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
   const durationNum = Number(duration);
   const priceNum = price.trim() ? Number(price.replace(/\./g, '').replace(',', '.')) : null;
   const errors = {
@@ -143,8 +149,8 @@ export function AppointmentForm({
           : null,
     procedure: !procedureId ? 'Escolha o serviço.' : null,
     professional: !professionalId ? 'Escolha o profissional.' : null,
-    date: !dateKey ? 'Data inválida. Use DD/MM/AAAA.' : null,
-    time: !isValidTime(time) ? 'Horário inválido. Use 08:30.' : null,
+    date: !dateKey ? 'Escolha a data no calendário.' : null,
+    time: !isValidTime(time) ? (manualTime ? 'Horário inválido. Use 08:30.' : 'Escolha um horário livre.') : null,
     duration: !Number.isInteger(durationNum) || durationNum < 5 || durationNum > 720 ? 'Entre 5 e 720 minutos.' : null,
     price: priceNum != null && (!Number.isFinite(priceNum) || priceNum < 0) ? 'Valor inválido.' : null,
   };
@@ -290,44 +296,79 @@ export function AppointmentForm({
         </View>
       ) : null}
 
-      <View style={styles.row}>
-        <Field
-          label="Data"
-          value={date}
-          onChangeText={(t) => {
-            setDate(maskDate(t));
+      {/* Dia e horário: calendário + horários livres do serviço escolhido */}
+      <View style={{ gap: Space.xs }}>
+        <SectionLabel>Dia e horário</SectionLabel>
+        {!procedureId ? (
+          <Muted>Escolha o serviço para ver os dias e horários livres.</Muted>
+        ) : (
+          <SlotPicker
+            clinicId={clinicId}
+            timeZone={timeZone}
+            procedureId={procedureId}
+            modality={modality}
+            professionalId={professionalId}
+            durationMin={Number.isInteger(durationNum) && durationNum >= 5 && durationNum <= 720 ? durationNum : procedure?.duration_min ?? 60}
+            excludeId={a?.id ?? null}
+            date={date}
+            onDateChange={(d) => {
+              setDate(d);
+              // Outro dia: o horário escolhido antes pode não estar livre. Escolhe de novo.
+              if (!manualTime && d !== date) setTime('');
+              setSoft(null);
+            }}
+            time={manualTime ? '' : time}
+            onPick={(slot) => {
+              setTime(formatTime(slot.starts_at, timeZone));
+              setProfessionalId(slot.professional_id);
+              setManualTime(false);
+              setSoft(null);
+            }}
+          />
+        )}
+        {show('time') && !manualTime ? <Notice tone="danger">{errors.time}</Notice> : null}
+        {procedureId && isValidTime(time) && !manualTime ? (
+          <Muted>
+            Escolhido: <Muted style={{ fontWeight: '700' }}>{time}</Muted>
+            {professional ? ` com ${professional.name}` : ''}
+          </Muted>
+        ) : null}
+        <ToggleRow
+          label="Outro horário (encaixe)"
+          description="Digite a hora à mão: para encaixar fora dos horários livres ou registrar um atendimento que já aconteceu."
+          value={manualTime}
+          onChange={(v) => {
+            setManualTime(v);
             setSoft(null);
           }}
-          keyboardType="number-pad"
-          placeholder="DD/MM/AAAA"
-          error={show('date')}
-          style={styles.flex2}
         />
-        <Field
-          label="Horário"
-          value={time}
-          onChangeText={(t) => {
-            setTime(maskTime(t));
-            setSoft(null);
-          }}
-          keyboardType="number-pad"
-          placeholder="08:30"
-          error={show('time')}
-          style={styles.flex}
-        />
-        <Field
-          label="Duração (min)"
-          value={duration}
-          onChangeText={(t) => {
-            setDuration(t.replace(/\D/g, ''));
-            setDurationTouched(true);
-            setSoft(null);
-          }}
-          keyboardType="number-pad"
-          error={show('duration')}
-          style={styles.flex}
-        />
+        {manualTime ? (
+          <Field
+            label="Horário"
+            value={time}
+            onChangeText={(t) => {
+              setTime(maskTime(t));
+              setSoft(null);
+            }}
+            keyboardType="number-pad"
+            placeholder="08:30"
+            error={show('time')}
+          />
+        ) : null}
       </View>
+
+      <Field
+        label="Duração (min)"
+        value={duration}
+        onChangeText={(t) => {
+          setDuration(t.replace(/\D/g, ''));
+          setDurationTouched(true);
+          setSoft(null);
+        }}
+        keyboardType="number-pad"
+        hint="Mudar a duração atualiza os horários livres."
+        error={show('duration')}
+      />
 
       <View style={{ gap: Space.xs }}>
         <SectionLabel>Situação</SectionLabel>

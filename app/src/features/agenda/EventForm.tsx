@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { DateField, TimeField } from '@/components/DateTimeFields';
 import { Sheet } from '@/components/Sheet';
 import { Button, Chip, Field, Muted, Notice, SectionLabel, ToggleRow } from '@/components/ui';
 import { Space } from '@/constants/theme';
-import { addDays, brToDateKey, dateKeyToBr, isValidTime, maskDate, maskTime } from '@/lib/format';
+import { addDays, isValidTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { fromLocal, hhmmToMinutes, minutesToHHMM, toLocal } from '@/lib/tz';
 
@@ -41,8 +42,9 @@ export function EventForm({
     event ? event.professional_id : (initial?.professionalId ?? null),
   );
   const [allDay, setAllDay] = useState(event ? wasAllDay : initial?.minutes === undefined);
-  const [fromDate, setFromDate] = useState(dateKeyToBr(startDate));
-  const [toDate, setToDate] = useState(dateKeyToBr(e && wasAllDay ? addDays(e.date, -1) : (e?.date ?? startDate)));
+  // Datas YYYY-MM-DD, escolhidas no calendário.
+  const [fromDate, setFromDate] = useState<string | null>(startDate);
+  const [toDate, setToDate] = useState<string | null>(e && wasAllDay ? addDays(e.date, -1) : (e?.date ?? startDate));
   const [fromTime, setFromTime] = useState(minutesToHHMM(s && !wasAllDay ? s.minutes : (initial?.minutes ?? 12 * 60)));
   const [toTime, setToTime] = useState(minutesToHHMM(e && !wasAllDay ? e.minutes : Math.min((initial?.minutes ?? 12 * 60) + 60, 23 * 60 + 45)));
   const [notes, setNotes] = useState(event?.notes ?? '');
@@ -60,9 +62,9 @@ export function EventForm({
 
   const save = async () => {
     setError(null);
-    const d1 = brToDateKey(fromDate);
-    const d2 = allDay ? brToDateKey(toDate) : d1;
-    if (!d1 || !d2) return setError('Data inválida. Use DD/MM/AAAA.');
+    const d1 = fromDate;
+    const d2 = allDay ? toDate : d1;
+    if (!d1 || !d2) return setError('Escolha a data no calendário.');
     if (!title.trim()) return setError('Dê um nome ao bloqueio.');
     let startsAt: string;
     let endsAt: string;
@@ -151,14 +153,27 @@ export function EventForm({
 
       {allDay ? (
         <View style={styles.row}>
-          <Field label="De" value={fromDate} onChangeText={(t) => setFromDate(maskDate(t))} keyboardType="number-pad" placeholder="DD/MM/AAAA" style={styles.flex} />
-          <Field label="Até" value={toDate} onChangeText={(t) => setToDate(maskDate(t))} keyboardType="number-pad" placeholder="DD/MM/AAAA" style={styles.flex} />
+          <DateField
+            label="De"
+            value={fromDate}
+            timeZone={timeZone}
+            onChange={(d) => {
+              setFromDate(d);
+              // "Até" acompanha quando ficaria antes do "De".
+              if (d && (!toDate || toDate < d)) setToDate(d);
+            }}
+          />
+          <DateField label="Até" value={toDate} timeZone={timeZone} onChange={setToDate} />
         </View>
       ) : (
-        <View style={styles.row}>
-          <Field label="Dia" value={fromDate} onChangeText={(t) => setFromDate(maskDate(t))} keyboardType="number-pad" placeholder="DD/MM/AAAA" style={styles.flex2} />
-          <Field label="Das" value={fromTime} onChangeText={(t) => setFromTime(maskTime(t))} keyboardType="number-pad" style={styles.flex} />
-          <Field label="Até" value={toTime} onChangeText={(t) => setToTime(maskTime(t))} keyboardType="number-pad" style={styles.flex} />
+        <View style={{ gap: Space.sm }}>
+          <View style={styles.row}>
+            <DateField label="Dia" value={fromDate} timeZone={timeZone} onChange={setFromDate} />
+          </View>
+          <View style={styles.row}>
+            <TimeField label="Das" value={fromTime} onChange={setFromTime} />
+            <TimeField label="Até" value={toTime} onChange={setToTime} />
+          </View>
         </View>
       )}
 

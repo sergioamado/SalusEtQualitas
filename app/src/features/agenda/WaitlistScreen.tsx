@@ -5,7 +5,8 @@ import { Sheet } from '@/components/Sheet';
 import { Badge, Button, Card, Chip, Field, Loading, Muted, Notice, Screen, SectionLabel, Text, Title } from '@/components/ui';
 import { Space } from '@/constants/theme';
 import { useClinic } from '@/features/panel/clinic-context';
-import { brToDateKey, formatDateLong, isValidTime, maskDate, maskPhone, maskTime, onlyDigits } from '@/lib/format';
+import { formatDateLong, isValidTime, maskPhone, onlyDigits } from '@/lib/format';
+import { DateField, TimeField } from '@/components/DateTimeFields';
 import { supabase } from '@/lib/supabase';
 import { hhmmToMinutes } from '@/lib/tz';
 
@@ -162,6 +163,7 @@ export function WaitlistScreen() {
       {adding && setup ? (
         <WaitlistForm
           clinicId={clinic.id}
+          timeZone={clinic.timezone}
           setup={setup}
           onClose={(text) => {
             setAdding(false);
@@ -196,11 +198,21 @@ export function WaitlistScreen() {
   );
 }
 
-function WaitlistForm({ clinicId, setup, onClose }: { clinicId: string; setup: AgendaSetup; onClose: (message?: string) => void }) {
+function WaitlistForm({
+  clinicId,
+  timeZone,
+  setup,
+  onClose,
+}: {
+  clinicId: string;
+  timeZone: string;
+  setup: AgendaSetup;
+  onClose: (message?: string) => void;
+}) {
   const [patient, setPatient] = useState<PatientValue>(null);
   const [procedureId, setProcedureId] = useState<string | null>(null);
   const [professionalId, setProfessionalId] = useState<string | null>(null);
-  const [date, setDate] = useState('');
+  const [date, setDate] = useState<string | null>(null);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [notes, setNotes] = useState('');
@@ -210,8 +222,7 @@ function WaitlistForm({ clinicId, setup, onClose }: { clinicId: string; setup: A
   const save = async () => {
     setError(null);
     if (!patient) return setError('Escolha ou cadastre o paciente.');
-    const dateKey = date.trim() ? brToDateKey(date) : null;
-    if (date.trim() && !dateKey) return setError('Data inválida. Use DD/MM/AAAA ou deixe vazio.');
+    const dateKey = date;
     if ((from && !isValidTime(from)) || (to && !isValidTime(to))) return setError('Horário inválido. Use 08:30 ou deixe vazio.');
     if (from && to && to <= from) return setError('O horário final precisa ser depois do inicial.');
     setSaving(true);
@@ -279,16 +290,18 @@ function WaitlistForm({ clinicId, setup, onClose }: { clinicId: string; setup: A
         </View>
       ) : null}
       <View style={styles.formRow}>
-        <Field
+        <DateField
           label="Dia desejado (opcional)"
           value={date}
-          onChangeText={(t) => setDate(maskDate(t))}
-          keyboardType="number-pad"
-          placeholder="DD/MM/AAAA"
-          style={styles.flex2}
+          onChange={setDate}
+          timeZone={timeZone}
+          optional
+          placeholder="Qualquer dia"
         />
-        <Field label="A partir de" value={from} onChangeText={(t) => setFrom(maskTime(t))} keyboardType="number-pad" placeholder="08:00" style={styles.flex} />
-        <Field label="Até" value={to} onChangeText={(t) => setTo(maskTime(t))} keyboardType="number-pad" placeholder="12:00" style={styles.flex} />
+      </View>
+      <View style={styles.formRow}>
+        <TimeField label="A partir de (opcional)" value={from} onChange={setFrom} optional placeholder="Qualquer hora" />
+        <TimeField label="Até (opcional)" value={to} onChange={setTo} optional placeholder="Qualquer hora" />
       </View>
       <Field label="Observações (opcional)" value={notes} onChangeText={setNotes} multiline placeholder="Ex.: prefere de manhã" />
     </Sheet>

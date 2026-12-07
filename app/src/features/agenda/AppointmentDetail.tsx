@@ -10,7 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { useClinic } from '@/features/panel/clinic-context';
 import { SendIntakeLink } from '@/features/records/SendIntakeLink';
 import { vocab } from '@/features/records/vocab';
-import { whatsappUrl } from '@/features/booking/links';
+import { mapsUrl, whatsappUrl } from '@/features/booking/links';
 import { toLocal } from '@/lib/tz';
 
 import { CHANNEL_LABEL, STATUS_LABEL, STATUS_ORDER, type AgendaAppointment, type AgendaSetup, type Status } from './api';
@@ -69,6 +69,19 @@ export function AppointmentDetail({
       ? whatsappUrl(
           phone,
           `Olá, ${firstName}! Cuidados depois do seu atendimento de ${procedure.name} em ${clinic.name}:\n\n${procedure.care_instructions}`,
+        )
+      : null;
+
+  // Localização da clínica (endereço + link do Google Maps) para o paciente chegar.
+  // Só nos atendimentos na clínica: no residencial quem se desloca é o profissional.
+  const clinicMaps = mapsUrl(clinic.address);
+  const showLocation = !cancelled && a.modality !== 'residencial' && !!phone;
+  const locationWa =
+    showLocation && clinicMaps
+      ? whatsappUrl(
+          phone,
+          `Olá, ${firstName}! Segue a localização de ${clinic.name} para o seu atendimento ` +
+            `${formatDateTimeLong(a.starts_at, timeZone)}:\n\n📍 ${clinic.address}\n${clinicMaps}`,
         )
       : null;
 
@@ -194,6 +207,14 @@ export function AppointmentDetail({
           phone={phone}
           defaultTemplateId={procedure?.anamnese_template_id ?? null}
         />
+      ) : null}
+
+      {locationWa ? (
+        <Button label="Enviar localização" variant="secondary" onPress={() => Linking.openURL(locationWa)} />
+      ) : showLocation ? (
+        <Muted style={{ fontSize: 13 }}>
+          Para enviar a localização, cadastre o endereço da clínica em “Clínica e aparência”.
+        </Muted>
       ) : null}
 
       <View style={{ gap: Space.xs }}>

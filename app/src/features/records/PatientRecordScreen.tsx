@@ -38,7 +38,9 @@ import { cap, vocab } from './vocab';
 type Loaded = { record: PatientRecord; templates: RecordTemplate[] };
 
 export function PatientRecordScreen({ contactId, appointmentId }: { contactId: string; appointmentId: string | null }) {
-  const { clinic, role } = useClinic();
+  const { clinic, role, modules } = useClinic();
+  // Anamnese é um módulo à parte: sem ele, o prontuário mostra só evolução e fotos.
+  const hasIntake = modules.includes('anamnese');
   const words = vocab(clinic.record_vocabulary);
   const c = usePalette();
 
@@ -75,7 +77,7 @@ export function PatientRecordScreen({ contactId, appointmentId }: { contactId: s
       <View style={{ gap: Space.md }}>
         <Notice tone="danger">{current.error ?? 'Erro ao carregar.'}</Notice>
         {/* Sem acesso ao prontuário, a equipe ainda pode mandar a ficha (só não lê a resposta). */}
-        <LockedContact contactId={contactId} />
+        <LockedContact contactId={contactId} hasIntake={hasIntake} />
         {role === 'profissional' ? (
           <Muted>
             Para atender alguém novo, marque o atendimento na agenda com você como profissional (pode ser um encaixe). O{' '}
@@ -158,7 +160,7 @@ export function PatientRecordScreen({ contactId, appointmentId }: { contactId: s
         />
       </Card>
 
-      {record.can_write ? <SendIntakeLink contactId={ct.id} fullName={ct.full_name} phone={ct.phone} /> : null}
+      {record.can_write && hasIntake ? <SendIntakeLink contactId={ct.id} fullName={ct.full_name} phone={ct.phone} /> : null}
 
       {/* Abas: registros escritos | fotos */}
       <View style={[styles.tabs, { borderColor: c.border }]}>
@@ -213,16 +215,20 @@ export function PatientRecordScreen({ contactId, appointmentId }: { contactId: s
       {canWrite ? (
         <Card style={{ gap: Space.sm }}>
           <Text style={styles.cardTitle}>Novo registro</Text>
-          <SectionLabel>{cap(words.intake)}</SectionLabel>
-          {byKind('anamnese').length ? (
-            <View style={styles.row}>
-              {byKind('anamnese').map((t) => (
-                <Chip key={t.id} label={t.name} onPress={() => start('anamnese', t, null)} />
-              ))}
-            </View>
-          ) : (
-            <Muted>Nenhum modelo de {words.intake} ativo. Crie em “Modelos de ficha”.</Muted>
-          )}
+          {hasIntake ? (
+            <>
+              <SectionLabel>{cap(words.intake)}</SectionLabel>
+              {byKind('anamnese').length ? (
+                <View style={styles.row}>
+                  {byKind('anamnese').map((t) => (
+                    <Chip key={t.id} label={t.name} onPress={() => start('anamnese', t, null)} />
+                  ))}
+                </View>
+              ) : (
+                <Muted>Nenhum modelo de {words.intake} ativo. Crie em “Modelos de ficha”.</Muted>
+              )}
+            </>
+          ) : null}
           <SectionLabel>{cap(words.session)}</SectionLabel>
           <View style={styles.row}>
             {byKind('evolucao').map((t) => (
@@ -484,7 +490,7 @@ function AccessLog({ log, timeZone }: { log: { user_name: string | null; action:
 }
 
 /** Nome do contato + "Enviar ficha por link", para quem não pode abrir o prontuário. */
-function LockedContact({ contactId }: { contactId: string }) {
+function LockedContact({ contactId, hasIntake }: { contactId: string; hasIntake: boolean }) {
   const [contact, setContact] = useState<{ id: string; full_name: string; phone: string | null } | null>(null);
   useEffect(() => {
     let active = true;
@@ -502,7 +508,7 @@ function LockedContact({ contactId }: { contactId: string }) {
   return (
     <View style={{ gap: Space.sm }}>
       <Text style={styles.title}>{contact.full_name}</Text>
-      <SendIntakeLink contactId={contact.id} fullName={contact.full_name} phone={contact.phone} />
+      {hasIntake ? <SendIntakeLink contactId={contact.id} fullName={contact.full_name} phone={contact.phone} /> : null}
     </View>
   );
 }

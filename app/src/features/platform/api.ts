@@ -34,6 +34,8 @@ export type Plan = {
   max_professionals: number | null;
   active: boolean;
   sort_order: number;
+  /** Módulos que já vêm incluídos no preço do plano (ex.: ['pacientes']). */
+  modules: string[];
 };
 
 export type OverviewClinic = {
@@ -47,8 +49,10 @@ export type OverviewClinic = {
   plan_name: string | null;
   /** Valor do plano (ou o combinado), sem os módulos. */
   price: number | null;
-  /** Módulos adicionais ligados, com o preço que esta clínica paga. */
+  /** Módulos AVULSOS ligados (fora do plano), com o preço que esta clínica paga. */
   modules: { key: string; name: string; price: number }[];
+  /** Módulos que já vêm no plano da clínica (não somam no preço). */
+  plan_modules: { key: string; name: string }[];
   modules_price: number;
   /** Plano + módulos: o que a clínica paga por mês. */
   total_price: number;
@@ -105,6 +109,8 @@ export type Module = {
   price_monthly: number;
   active: boolean;
   sort_order: number;
+  /** Só funciona junto com este outro módulo (ex.: anamnese precisa de pacientes). */
+  requires: string | null;
 };
 export type ClinicModule = { module_key: string; price_monthly: number | null; enabled_at: string };
 
@@ -264,16 +270,37 @@ export async function saveNotes(clinicId: string, notes: string) {
 }
 
 export async function listPlans(): Promise<Plan[]> {
-  const { data, error } = await supabase.from('plans').select('*').order('sort_order').order('price_monthly');
+  const { data, error } = await supabase
+    .from('plans')
+    .select('*, plan_modules ( module_key )')
+    .order('sort_order')
+    .order('price_monthly');
   if (error) fail('Não foi possível carregar os planos.', error);
-  return (data ?? []) as Plan[];
+  type Row = Omit<Plan, 'modules'> & { plan_modules: { module_key: string }[] | null };
+  return ((data ?? []) as Row[]).map(({ plan_modules, ...p }) => ({
+    ...p,
+    modules: (plan_modules ?? []).map((m) => m.module_key),
+  }));
 }
 
+/** Salva o plano e, em seguida, a lista de módulos incluídos nele. */
 export async function savePlan(plan: Omit<Plan, 'id'> & { id?: string }) {
-  const { id, ...fields } = plan;
-  const query = id ? supabase.from('plans').update(fields).eq('id', id) : supabase.from('plans').insert(fields);
-  const { error } = await query;
-  if (error) fail('Não foi possível salvar o plano.', error);
+  const { id, modules, ...fields } = plan;
+  const saved = id
+    ? await supabase.from('plans').update(fields).eq('id', id).select('id').single()
+    : await supabase.from('plans').insert(fields).select('id').single();
+  if (saved.error) fail('Não foi possível salvar o plano.', saved.error);
+  const planId = (saved.data as { id: string }).id;
+  // Troca a lista inteira: apaga os módulos que saíram e grava os marcados.
+  const toRemove = supabase.from('plan_modules').delete().eq('plan_id', planId);
+  const removed = await (modules.length ? toRemove.not('module_key', 'in', `(${modules.join(',')})`) : toRemove);
+  if (removed.error) fail('Não foi possível salvar os módulos do plano.', removed.error);
+  if (modules.length) {
+    const added = await supabase
+      .from('plan_modules')
+      .upsert(modules.map((module_key) => ({ plan_id: planId, module_key })), { ignoreDuplicates: true });
+    if (added.error) fail('Não foi possível salvar os módulos do plano.', added.error);
+  }
 }
 
 export async function deletePlan(id: string) {

@@ -7,17 +7,28 @@ import { deletePlan, listModules, listPlans, money, saveModule, savePlan, type M
 
 const parseMoney = (v: string) => Number(v.replace(/\s|R\$/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
 
+// ============================================================================
+// PLANOS E MÓDULOS (gerente do sistema)
+// ----------------------------------------------------------------------------
+// Cada plano tem preço, limite de profissionais e os MÓDULOS que já inclui
+// (ex.: "Agendamento + Pacientes" inclui o módulo Pacientes). O agendamento
+// vem em todos. Um módulo também pode ser ligado AVULSO numa clínica (página
+// da clínica), com valor combinado — aí ele soma ao plano.
+// Módulo que depende de outro (Anamnese precisa de Pacientes): marcar o
+// dependente já marca o outro; desmarcar o outro desmarca o dependente.
+// ============================================================================
+
 /** Planos que o gerente do sistema oferece às clínicas. */
 export default function PlansScreen() {
   const [version, setVersion] = useState(0);
-  const [loaded, setLoaded] = useState<{ key: number; plans?: Plan[]; error?: string }>();
+  const [loaded, setLoaded] = useState<{ key: number; plans?: Plan[]; modules?: Module[]; error?: string }>();
   const [editing, setEditing] = useState<Plan | 'new' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    listPlans()
-      .then((plans) => active && setLoaded({ key: version, plans }))
+    Promise.all([listPlans(), listModules()])
+      .then(([plans, modules]) => active && setLoaded({ key: version, plans, modules }))
       .catch((e: Error) => active && setLoaded({ key: version, error: e.message }));
     return () => {
       active = false;
@@ -40,7 +51,7 @@ export default function PlansScreen() {
       {notice ? <Notice tone="success">{notice}</Notice> : null}
 
       {editing ? (
-        <PlanForm plan={editing === 'new' ? null : editing} onClose={close} />
+        <PlanForm plan={editing === 'new' ? null : editing} modules={loaded?.modules ?? []} onClose={close} />
       ) : (
         <Button label="+ Novo plano" onPress={() => setEditing('new')} />
       )}
@@ -52,7 +63,7 @@ export default function PlansScreen() {
       ) : loaded.plans.length === 0 ? (
         <Muted>Nenhum plano ainda. Exemplo: “Essencial · R$ 89,90 · até 2 profissionais”.</Muted>
       ) : (
-        loaded.plans.map((p) => <PlanCard key={p.id} plan={p} onEdit={() => setEditing(p)} />)
+        loaded.plans.map((p) => <PlanCard key={p.id} plan={p} modules={loaded.modules ?? []} onEdit={() => setEditing(p)} />)
       )}
 
       <ModulesSection />
@@ -60,8 +71,13 @@ export default function PlansScreen() {
   );
 }
 
-function PlanCard({ plan, onEdit }: { plan: Plan; onEdit: () => void }) {
+/** Nomes dos módulos de um plano, na ordem da tabela de módulos. */
+const moduleNames = (keys: string[], modules: Module[]) =>
+  modules.filter((m) => keys.includes(m.key)).map((m) => m.name);
+
+function PlanCard({ plan, modules, onEdit }: { plan: Plan; modules: Module[]; onEdit: () => void }) {
   const c = usePalette();
+  const included = moduleNames(plan.modules, modules);
   return (
     <Pressable accessibilityRole="button" onPress={onEdit}>
       <Card>
@@ -72,6 +88,12 @@ function PlanCard({ plan, onEdit }: { plan: Plan; onEdit: () => void }) {
             <Muted>
               {plan.max_professionals ? `Até ${plan.max_professionals} profissionais` : 'Profissionais ilimitados'}
             </Muted>
+            <View style={styles.badges}>
+              <Badge label="Agendamento" tone="primary" />
+              {included.map((n) => (
+                <Badge key={n} label={`+ ${n}`} tone="primary" />
+              ))}
+            </View>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>{money(plan.price_monthly)}</Text>
@@ -84,8 +106,27 @@ function PlanCard({ plan, onEdit }: { plan: Plan; onEdit: () => void }) {
   );
 }
 
-function PlanForm({ plan, onClose }: { plan: Plan | null; onClose: (message?: string) => void }) {
+function PlanForm({ plan, modules, onClose }: { plan: Plan | null; modules: Module[]; onClose: (message?: string) => void }) {
   const c = usePalette();
+  const [included, setIncluded] = useState<string[]>(plan?.modules ?? []);
+  // Liga/desliga um módulo respeitando as dependências (modules.requires).
+  const toggleModule = (key: string, on: boolean) => {
+    setIncluded((prev) => {
+      const next = new Set(prev);
+      if (on) {
+        // Marca o módulo e tudo de que ele depende.
+        for (let k: string | null = key; k && !next.has(k); k = modules.find((m) => m.key === k)?.requires ?? null) next.add(k);
+      } else {
+        // Desmarca o módulo e quem depende dele.
+        const drop = (k: string) => {
+          next.delete(k);
+          modules.filter((m) => m.requires === k && next.has(m.key)).forEach((m) => drop(m.key));
+        };
+        drop(key);
+      }
+      return [...next];
+    });
+  };
   const [name, setName] = useState(plan?.name ?? '');
   const [description, setDescription] = useState(plan?.description ?? '');
   const [price, setPrice] = useState(plan ? plan.price_monthly.toFixed(2).replace('.', ',') : '');
@@ -113,6 +154,7 @@ function PlanForm({ plan, onClose }: { plan: Plan | null; onClose: (message?: st
         max_professionals: max,
         active,
         sort_order: Number(order) || 0,
+        modules: included,
       });
       onClose(plan ? 'Plano atualizado.' : 'Plano criado.');
     } catch (e) {
@@ -160,6 +202,24 @@ function PlanForm({ plan, onClose }: { plan: Plan | null; onClose: (message?: st
           keyboardType="number-pad"
           style={styles.flex}
         />
+      </View>
+      <View style={{ gap: Space.xs }}>
+        <SectionLabel>O que o plano inclui</SectionLabel>
+        <Muted style={{ fontSize: 13 }}>Agenda, link de agendamento online, lista de espera e painel vêm em todos os planos.</Muted>
+        {modules.map((m) => {
+          const needs = m.requires ? modules.find((x) => x.key === m.requires)?.name : null;
+          return (
+            <ToggleRow
+              key={m.key}
+              label={m.name}
+              description={[m.description, needs ? `Precisa de: ${needs}.` : null, m.active ? null : 'Módulo fora de venda.']
+                .filter(Boolean)
+                .join(' ')}
+              value={included.includes(m.key)}
+              onChange={(on) => toggleModule(m.key, on)}
+            />
+          );
+        })}
       </View>
       <ToggleRow
         label="Disponível para novas clínicas"
@@ -218,10 +278,11 @@ function ModulesSection() {
 
   return (
     <View style={{ gap: Space.md, marginTop: Space.lg }}>
-      <Title>Módulos adicionais</Title>
+      <Title>Módulos</Title>
       <Muted>
-        Recursos vendidos à parte. O valor do módulo é somado ao plano da clínica que o tiver ligado. Para ligar ou desligar
-        para uma clínica, abra a clínica na lista.
+        Um módulo pode vir incluído num plano (marque no plano, acima) ou ser ligado avulso numa clínica — abra a clínica na
+        lista. O valor abaixo é o preço de tabela do avulso, somado ao plano. Se o plano já inclui o módulo, ele não é
+        cobrado de novo.
       </Muted>
       {notice ? <Notice tone="success">{notice}</Notice> : null}
       {loaded?.error ? (
@@ -241,7 +302,12 @@ function ModulesSection() {
               }}
             />
           ) : (
-            <ModuleCard key={m.key} module={m} onEdit={() => setEditing(m.key)} />
+            <ModuleCard
+              key={m.key}
+              module={m}
+              needs={loaded.modules!.find((x) => x.key === m.requires)?.name ?? null}
+              onEdit={() => setEditing(m.key)}
+            />
           ),
         )
       )}
@@ -249,7 +315,7 @@ function ModulesSection() {
   );
 }
 
-function ModuleCard({ module: m, onEdit }: { module: Module; onEdit: () => void }) {
+function ModuleCard({ module: m, needs, onEdit }: { module: Module; needs: string | null; onEdit: () => void }) {
   const c = usePalette();
   return (
     <Pressable accessibilityRole="button" onPress={onEdit}>
@@ -258,6 +324,7 @@ function ModuleCard({ module: m, onEdit }: { module: Module; onEdit: () => void 
           <View style={{ flex: 1 }}>
             <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{m.name}</Text>
             {m.description ? <Muted>{m.description}</Muted> : null}
+            {needs ? <Muted style={{ fontSize: 13 }}>Só funciona junto com: {needs}.</Muted> : null}
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             <Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>+ {money(m.price_monthly)}</Text>
@@ -326,6 +393,7 @@ function ModuleForm({ module: m, onClose }: { module: Module; onClose: (message?
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Space.md, alignItems: 'flex-start' },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.xs, marginTop: Space.xs },
   formRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Space.md, alignItems: 'flex-start' },
   flex: { flex: 1, minWidth: 140 },
 });

@@ -349,17 +349,30 @@ function ModulesCard({
   const c = usePalette();
   return (
     <Card>
-      <SectionLabel>Módulos adicionais</SectionLabel>
+      <SectionLabel>Módulos</SectionLabel>
+      <Muted style={{ fontSize: 13 }}>
+        Os módulos do plano já estão no preço. Os outros podem ser ligados avulsos, somando ao plano.
+      </Muted>
       {modules.length === 0 ? <Muted>Nenhum módulo cadastrado.</Muted> : null}
-      {modules.map((m) => (
-        <ModuleRow
-          key={m.key}
-          clinicId={clinic.id}
-          module={m}
-          current={enabled.find((e) => e.module_key === m.key) ?? null}
-          onChanged={onChanged}
-        />
-      ))}
+      {modules.map((m) =>
+        clinic.plan_modules?.some((p) => p.key === m.key) ? (
+          <View key={m.key} style={[styles.moduleRow, { borderColor: c.border }]}>
+            <View style={styles.row}>
+              <Text style={{ color: c.text, fontWeight: '700', flex: 1 }}>{m.name}</Text>
+              <Badge label={`Incluído no plano`} tone="success" />
+            </View>
+          </View>
+        ) : (
+          <ModuleRow
+            key={m.key}
+            clinicId={clinic.id}
+            module={m}
+            needs={m.requires ? (modules.find((x) => x.key === m.requires)?.name ?? m.requires) : null}
+            current={enabled.find((e) => e.module_key === m.key) ?? null}
+            onChanged={onChanged}
+          />
+        ),
+      )}
       <View style={[styles.totalRow, { borderTopColor: c.border }]}>
         <Text style={{ color: c.textMuted, flex: 1 }}>
           Plano {money(clinic.price)} + módulos {money(clinic.modules_price)}
@@ -373,11 +386,14 @@ function ModulesCard({
 function ModuleRow({
   clinicId,
   module: m,
+  needs,
   current,
   onChanged,
 }: {
   clinicId: string;
   module: Module;
+  /** Nome do módulo de que este depende (ex.: Anamnese precisa de Pacientes). */
+  needs: string | null;
   current: ClinicModule | null;
   onChanged: () => void;
 }) {
@@ -413,6 +429,7 @@ function ModuleRow({
             Tabela: {money(m.price_monthly)}/mês{m.active ? '' : ' · fora de venda (não funciona em nenhuma clínica)'}
           </Muted>
           {current ? <Muted style={{ fontSize: 13 }}>Ligado em {brDate(current.enabled_at)}</Muted> : null}
+          {needs ? <Muted style={{ fontSize: 13 }}>Só funciona se a clínica também tiver: {needs}.</Muted> : null}
         </View>
         <Badge label={on ? 'Ligado' : 'Desligado'} tone={on ? 'success' : 'neutral'} />
       </View>

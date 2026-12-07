@@ -11,18 +11,30 @@ import { supabase } from '@/lib/supabase';
 import { brDate, listPayments, money, PAYMENT_METHODS, STATUS_LABEL, STATUS_TONE, type Payment, type Plan, type PlatformSettings } from './api';
 
 type AddOn = { name: string; price: number };
-type Loaded = { plan: Plan | null; settings: PlatformSettings | null; payments: Payment[]; addOns: AddOn[] };
+type Loaded = { plan: Plan | null; settings: PlatformSettings | null; payments: Payment[]; addOns: AddOn[]; included: string[] };
 
-/** Módulos contratados pela clínica, com o preço que ela paga (combinado ou de tabela). */
-async function loadAddOns(clinicId: string): Promise<AddOn[]> {
-  const { data } = await supabase
-    .from('clinic_modules')
-    .select('price_monthly, module:modules ( name, price_monthly, active )')
-    .eq('clinic_id', clinicId);
-  type Row = { price_monthly: number | null; module: { name: string; price_monthly: number; active: boolean } | null };
-  return ((data ?? []) as unknown as Row[])
-    .filter((r) => r.module?.active)
-    .map((r) => ({ name: r.module!.name, price: Number(r.price_monthly ?? r.module!.price_monthly) }));
+/**
+ * Módulos da clínica: os que vêm no plano (incluídos, sem custo extra) e os
+ * avulsos, com o preço que ela paga (combinado ou de tabela). Um avulso que o
+ * plano já inclui não é cobrado de novo — a mesma conta do painel do gerente.
+ */
+async function loadAddOns(clinicId: string, planId: string | null): Promise<{ included: string[]; addOns: AddOn[] }> {
+  const [avulsos, doPlano] = await Promise.all([
+    supabase.from('clinic_modules').select('module_key, price_monthly, module:modules ( name, price_monthly, active )').eq('clinic_id', clinicId),
+    planId
+      ? supabase.from('plan_modules').select('module_key, module:modules ( name, active )').eq('plan_id', planId)
+      : Promise.resolve({ data: [] }),
+  ]);
+  type PlanRow = { module_key: string; module: { name: string; active: boolean } | null };
+  type Row = { module_key: string; price_monthly: number | null; module: { name: string; price_monthly: number; active: boolean } | null };
+  const planRows = ((doPlano.data ?? []) as unknown as PlanRow[]).filter((r) => r.module?.active);
+  const inPlan = new Set(planRows.map((r) => r.module_key));
+  return {
+    included: planRows.map((r) => r.module!.name),
+    addOns: ((avulsos.data ?? []) as unknown as Row[])
+      .filter((r) => r.module?.active && !inPlan.has(r.module_key))
+      .map((r) => ({ name: r.module!.name, price: Number(r.price_monthly ?? r.module!.price_monthly) })),
+  };
 }
 
 /** Para o gerente da clínica: plano, vencimento, como pagar e histórico. */
@@ -39,8 +51,8 @@ export function PlanPaymentCard({ clinic }: { clinic: ClinicRow }) {
         : Promise.resolve(null),
       supabase.from('platform_settings').select('*').eq('id', 1).maybeSingle().then((r) => (r.data as PlatformSettings | null) ?? null),
       listPayments(clinic.id).catch(() => [] as Payment[]),
-      loadAddOns(clinic.id).catch(() => [] as AddOn[]),
-    ]).then(([plan, settings, payments, addOns]) => active && setData({ plan, settings, payments, addOns }));
+      loadAddOns(clinic.id, clinic.plan_id).catch(() => ({ included: [] as string[], addOns: [] as AddOn[] })),
+    ]).then(([plan, settings, payments, mods]) => active && setData({ plan, settings, payments, ...mods }));
     return () => {
       active = false;
     };
@@ -59,6 +71,7 @@ export function PlanPaymentCard({ clinic }: { clinic: ClinicRow }) {
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>{data.plan?.name ?? 'Sem plano definido'}</Text>
           {price != null ? <Muted>{money(price)} por mês</Muted> : null}
+          {data.included.length ? <Muted>Inclui: agendamento + {data.included.join(' + ')}</Muted> : null}
           {data.addOns.map((a) => (
             <Muted key={a.name}>
               + {a.name}: {a.price ? `${money(a.price)} por mês` : 'incluso'}

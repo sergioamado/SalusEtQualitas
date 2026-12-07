@@ -32,10 +32,12 @@ export default function ClinicPanelLayout() {
     let active = true;
     // Busca a clínica pelo id da URL. Se o usuário não for membro, o RLS faz o banco
     // devolver "nada" (data = null) — e mostramos "Clínica não encontrada".
-    // Junto, os módulos contratados (para mostrar ou esconder menus como "Pacientes").
+    // Junto, os módulos que valem para a clínica — os do PLANO + os AVULSOS, já
+    // conferindo dependências (o banco calcula em clinic_module_keys) — para
+    // mostrar ou esconder menus como "Pacientes".
     Promise.all([
       supabase.from('clinics').select('*').eq('id', clinicId).maybeSingle(),
-      supabase.from('clinic_modules').select('module_key').eq('clinic_id', clinicId),
+      supabase.rpc('clinic_module_keys', { p_clinic_id: clinicId }),
     ]).then(([clinicRes, modulesRes]) => {
       if (!active) return;
       const error = clinicRes.error ?? modulesRes.error;
@@ -45,7 +47,7 @@ export default function ClinicPanelLayout() {
           : {
               key,
               clinic: clinicRes.data as ClinicRow | null,
-              modules: (modulesRes.data ?? []).map((m) => m.module_key as string),
+              modules: (modulesRes.data as string[] | null) ?? [],
             },
       );
     });

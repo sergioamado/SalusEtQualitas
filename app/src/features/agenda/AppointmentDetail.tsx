@@ -199,8 +199,8 @@ export function AppointmentDetail({
         </View>
       ) : null}
 
-      {/* Módulo Pacientes: qualquer pessoa da equipe (inclusive recepção) pode mandar a ficha. */}
-      {modules.includes('pacientes') && a.contact && !cancelled ? (
+      {/* Módulo Anamnese: qualquer pessoa da equipe (inclusive recepção) pode mandar a ficha. */}
+      {modules.includes('anamnese') && a.contact && !cancelled ? (
         <SendIntakeLink
           contactId={a.contact_id}
           fullName={a.contact.full_name}

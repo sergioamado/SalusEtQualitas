@@ -21,7 +21,9 @@ import { cap, vocab, VOCAB_LABEL, type Vocabulary } from './vocab';
 type Message = { tone: 'success' | 'danger'; text: string };
 
 export function TemplatesManager() {
-  const { clinic, reload } = useClinic();
+  const { clinic, reload, modules } = useClinic();
+  // Sem o módulo Anamnese, só aparecem (e só se criam) as fichas de evolução.
+  const hasIntake = modules.includes('anamnese');
   const words = vocab(clinic.record_vocabulary);
   const [version, setVersion] = useState(0);
   const key = `${clinic.id}|${version}`;
@@ -93,7 +95,7 @@ export function TemplatesManager() {
     run(
       () =>
         supabase.from('record_templates').insert(
-          area.templates.map((t, i) => ({
+          area.templates.filter((t) => hasIntake || t.kind !== 'anamnese').map((t, i) => ({
             clinic_id: clinic.id,
             kind: t.kind,
             name: t.name,
@@ -132,7 +134,7 @@ export function TemplatesManager() {
 
   const newDraft = (kind: TemplateKind): TemplateDraft => ({ id: null, kind, name: '', description: '', fields: [] });
 
-  const sections: { kind: TemplateKind; title: string; hint: string }[] = [
+  const allSections: { kind: TemplateKind; title: string; hint: string }[] = [
     {
       kind: 'anamnese',
       title: `${cap(words.intake)} (ficha inicial)`,
@@ -144,6 +146,7 @@ export function TemplatesManager() {
       hint: `Preenchida pelo profissional a cada atendimento. Vai para o ${words.record}.`,
     },
   ];
+  const sections = allSections.filter((s) => hasIntake || s.kind !== 'anamnese');
 
   return (
     <View style={{ gap: Space.md }}>

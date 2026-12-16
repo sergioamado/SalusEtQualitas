@@ -72,6 +72,21 @@ export function AppointmentDetail({
         )
       : null;
 
+  // Confirmação do agendamento: lembra dia, hora, serviço e profissional e pede
+  // para o paciente responder. Some depois que o atendimento acontece.
+  const confirmWa =
+    !cancelled && a.status !== 'concluido' && a.status !== 'nao_compareceu'
+      ? whatsappUrl(
+          phone,
+          `Olá, ${firstName}! Passando para confirmar o seu atendimento em ${clinic.name}:\n\n` +
+            `📅 ${formatDateTimeLong(a.starts_at, timeZone)}\n` +
+            (procedure ? `💆 ${procedure.name}\n` : '') +
+            (professional ? `👤 ${professional.name}\n` : '') +
+            (a.modality === 'residencial' ? '🏠 Atendimento no seu endereço\n' : clinic.address ? `📍 ${clinic.address}\n` : '') +
+            `\nPode confirmar sua presença respondendo *SIM*? Se precisar remarcar, é só nos avisar por aqui.`,
+        )
+      : null;
+
   // Localização da clínica (endereço + link do Google Maps) para o paciente chegar.
   // Só nos atendimentos na clínica: no residencial quem se desloca é o profissional.
   const clinicMaps = mapsUrl(clinic.address);
@@ -191,11 +206,14 @@ export function AppointmentDetail({
         </View>
       ) : null}
 
-      {prepWa || careWa ? (
+      {prepWa || careWa || confirmWa ? (
         <View style={{ gap: Space.xs }}>
-          <SectionLabel>Orientações do serviço</SectionLabel>
+          <SectionLabel>Mensagens no WhatsApp</SectionLabel>
           {prepWa ? <Button label="Enviar preparação no WhatsApp" variant="secondary" onPress={() => Linking.openURL(prepWa)} /> : null}
           {careWa ? <Button label="Enviar cuidados pós-atendimento" variant="secondary" onPress={() => Linking.openURL(careWa)} /> : null}
+          {confirmWa ? (
+            <Button label="Enviar mensagem de confirmação" variant="secondary" onPress={() => Linking.openURL(confirmWa)} />
+          ) : null}
         </View>
       ) : null}
 

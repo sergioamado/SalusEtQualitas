@@ -39,6 +39,7 @@ type Form = {
   instagram: string;
   email: string;
   address: string;
+  review_url: string;
   welcome_message: string;
   about: string;
   primary_color: string;
@@ -58,6 +59,7 @@ function toForm(c: ClinicRow): Form {
     instagram: c.instagram ?? '',
     email: c.email ?? '',
     address: c.address ?? '',
+    review_url: c.review_url ?? '',
     welcome_message: c.welcome_message ?? '',
     about: c.about ?? '',
     primary_color: c.primary_color,
@@ -95,6 +97,9 @@ export function ClinicSettings() {
     setMessage(null);
     if (form.name.trim().length < 2) return setMessage({ tone: 'danger', text: 'Informe o nome da clínica.' });
     if (!colorsValid) return setMessage({ tone: 'danger', text: 'Use cores no formato #RRGGBB.' });
+    const reviewUrl = normalizeUrl(form.review_url);
+    if (reviewUrl === undefined)
+      return setMessage({ tone: 'danger', text: 'O link de avaliação deve ser um endereço completo, como https://g.page/r/…/review' });
     if (form.google_notify_enabled && !form.google_calendar_id.trim())
       return setMessage({ tone: 'danger', text: 'Informe o ID da agenda do Google ou desative a integração.' });
     setSaving(true);
@@ -107,6 +112,7 @@ export function ClinicSettings() {
         instagram: form.instagram.trim().replace(/^@/, '') || null,
         email: form.email.trim() || null,
         address: form.address.trim() || null,
+        review_url: reviewUrl,
         welcome_message: form.welcome_message.trim() || null,
         about: form.about.trim() || null,
         primary_color: form.primary_color.toUpperCase(),
@@ -272,6 +278,15 @@ export function ClinicSettings() {
                 style={styles.flex}
               />
             </View>
+            <Field
+              label="Link de avaliação"
+              value={form.review_url}
+              onChangeText={(v) => set('review_url', v)}
+              autoCapitalize="none"
+              keyboardType="url"
+              placeholder="https://g.page/r/…/review"
+              hint="No Google: Perfil da empresa → Pedir avaliações → copiar link. Aparece no botão “Pedir avaliação” dos atendimentos concluídos."
+            />
           </Card>
 
           {/* ---------------- Imagens ---------------- */}
@@ -483,3 +498,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
+
+/** Link de avaliação: vazio → null; sem protocolo → acrescenta https://; inválido → undefined. */
+function normalizeUrl(raw: string): string | null | undefined {
+  const v = raw.trim();
+  if (!v) return null;
+  const url = /^https?:\/\//i.test(v) ? v : `https://${v}`;
+  return /^https?:\/\/\S+\.\S+$/i.test(url) ? url : undefined;
+}

@@ -87,6 +87,19 @@ export function AppointmentDetail({
         )
       : null;
 
+  // Pedido de avaliação (ex.: Google), depois que o atendimento foi concluído.
+  const showReview = a.status === 'concluido' && !!phone;
+  const reviewWa =
+    showReview && clinic.review_url
+      ? whatsappUrl(
+          phone,
+          `Olá, ${firstName}! Esperamos que sua experiência conosco tenha sido excelente.\n` +
+            `Para que possamos aprimorar constantemente nossos serviços, gostaríamos de convidar você a fazer uma breve avaliação da nossa empresa:\n` +
+            `📲 ${clinic.review_url}\n` +
+            `Agradecemos pelo tempo e pela parceria de sempre.❤️✨`,
+        )
+      : null;
+
   // Localização da clínica (endereço + link do Google Maps) para o paciente chegar.
   // Só nos atendimentos na clínica: no residencial quem se desloca é o profissional.
   const clinicMaps = mapsUrl(clinic.address);
@@ -206,13 +219,20 @@ export function AppointmentDetail({
         </View>
       ) : null}
 
-      {prepWa || careWa || confirmWa ? (
+      {prepWa || careWa || confirmWa || showReview ? (
         <View style={{ gap: Space.xs }}>
           <SectionLabel>Mensagens no WhatsApp</SectionLabel>
           {prepWa ? <Button label="Enviar preparação no WhatsApp" variant="secondary" onPress={() => Linking.openURL(prepWa)} /> : null}
           {careWa ? <Button label="Enviar cuidados pós-atendimento" variant="secondary" onPress={() => Linking.openURL(careWa)} /> : null}
           {confirmWa ? (
             <Button label="Enviar mensagem de confirmação" variant="secondary" onPress={() => Linking.openURL(confirmWa)} />
+          ) : null}
+          {reviewWa ? (
+            <Button label="Pedir avaliação" variant="secondary" onPress={() => Linking.openURL(reviewWa)} />
+          ) : showReview ? (
+            <Muted style={{ fontSize: 13 }}>
+              Para pedir avaliação, cadastre o link de avaliação da clínica em “Clínica e aparência”.
+            </Muted>
           ) : null}
         </View>
       ) : null}

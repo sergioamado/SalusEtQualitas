@@ -20,6 +20,8 @@ export type ClinicRow = {
   welcome_message: string | null;
   whatsapp: string | null;
   instagram: string | null;
+  /** Link de avaliação (ex.: Google) usado no botão "Pedir avaliação". */
+  review_url: string | null;
   google_notify_enabled: boolean;
   google_calendar_id: string | null;
   about: string | null;
